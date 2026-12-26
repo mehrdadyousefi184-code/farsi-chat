@@ -1,2 +1,129 @@
-
-https://github.com/mehrdadyousefi184-code/farsi-chat/edit/main/index.html
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>چت فارسی</title>
+<style>
+body{margin:0;background:#0f172a;color:#fff;font-family:Tahoma,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{background:#1e293b;padding:10px;display:flex;justify-content:space-between;align-items:center}
+button{padding:8px 12px;border:0;border-radius:8px;background:#38bdf8;color:#000;font-weight:bold;cursor:pointer}
+#chat{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:10px;border-radius:12px;line-height:1.7;white-space:pre-wrap}
+.user{background:#2563eb;align-self:flex-start}
+.bot{background:#1e293b;align-self:flex-end;border:1px solid #334155}
+#bar{display:flex;gap:6px;padding:8px;background:#1e293b}
+textarea{flex:1;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px;font-family:inherit}
+#modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:12px}
+.box{background:#1e293b;padding:14px;border-radius:12px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:8px}
+input,select{padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <b>🤖 چت فارسی</b>
+  <button onclick="openSettings()">تنظیمات</button>
+</header>
+<div id="chat"></div>
+<div id="bar">
+  <textarea id="msgInput" rows="1" placeholder="پیام خود را بنویسید..."></textarea>
+  <button onclick="sendMsg()">ارسال</button>
+</div>
+<div id="modal">
+  <div class="box">
+    <select id="provider" onchange="setProvider()">
+      <option value="openrouter">OpenRouter (رایگان)</option>
+      <option value="groq">Groq (رایگان)</option>
+      <option value="gemini">Gemini (رایگان)</option>
+      <option value="github">GitHub Models</option>
+    </select>
+    <input id="apiUrl" placeholder="Base URL">
+    <input id="modelName" placeholder="Model">
+    <input id="apiKey" type="password" placeholder="API Key">
+    <button onclick="saveSettings()">ذخیره</button>
+    <button style="background:#475569;color:#fff" onclick="closeSettings()">بستن</button>
+  </div>
+</div>
+<script>
+const PRESETS={
+  openrouter:["https://openrouter.ai/api/v1/chat/completions","meta-llama/llama-3.3-70b-instruct:free"],
+  groq:["https://api.groq.com/openai/v1/chat/completions","llama-3.3-70b-versatile"],
+  gemini:["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions","gemini-2.0-flash"],
+  github:["https://models.github.ai/inference/chat/completions","openai/gpt-4o-mini"]
+};
+let cfg=JSON.parse(localStorage.getItem("cfg")||"{}");
+let historyMsgs=JSON.parse(localStorage.getItem("msgs")||"[]");
+const chatEl=document.getElementById("chat");
+function render(){
+  chatEl.innerHTML="";
+  historyMsgs.forEach(m=>{
+    const d=document.createElement("div");
+    d.className="msg "+(m.role==="user"?"user":"bot");
+    d.textContent=m.content;
+    chatEl.appendChild(d);
+  });
+  chatEl.scrollTop=chatEl.scrollHeight;
+}
+function openSettings(){
+  const p=cfg.provider||"openrouter";
+  document.getElementById("provider").value=p;
+  document.getElementById("apiUrl").value=cfg.url||PRESETS[p][0];
+  document.getElementById("modelName").value=cfg.model||PRESETS[p][1];
+  document.getElementById("apiKey").value=cfg.key||"";
+  document.getElementById("modal").style.display="flex";
+}
+function closeSettings(){document.getElementById("modal").style.display="none";}
+function setProvider(){
+  const p=document.getElementById("provider").value;
+  document.getElementById("apiUrl").value=PRESETS[p][0];
+  document.getElementById("modelName").value=PRESETS[p][1];
+}
+function saveSettings(){
+  cfg={
+    provider:document.getElementById("provider").value,
+    url:document.getElementById("apiUrl").value.trim(),
+    model:document.getElementById("modelName").value.trim(),
+    key:document.getElementById("apiKey").value.trim()
+  };
+  localStorage.setItem("cfg",JSON.stringify(cfg));
+  closeSettings();
+}
+async function sendMsg(){
+  const inp=document.getElementById("msgInput");
+  const text=inp.value.trim();
+  if(!text)return;
+  if(!cfg.key||!cfg.url||!cfg.model){
+    alert("اول از تنظیمات، کلید API را وارد و ذخیره کنید.");
+    openSettings();
+    return;
+  }
+  inp.value="";
+  historyMsgs.push({role:"user",content:text});
+  localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+  render();
+  try{
+    const res=await fetch(cfg.url,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+      body:JSON.stringify({
+        model:cfg.model,
+        messages:[{role:"system",content:"همیشه به زبان فارسی روان و درست پاسخ بده."},...historyMsgs.slice(-20)]
+      })
+    });
+    const data=await res.json();
+    if(!res.ok)throw new Error((data.error&&data.error.message)||data.message||"خطا در اتصال");
+    const reply=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||"پاسخی دریافت نشد";
+    historyMsgs.push({role:"assistant",content:reply});
+    localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+    render();
+  }catch(e){
+    historyMsgs.pop();
+    localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+    render();
+    alert("خطا: "+e.message);
+  }
+}
+render();
+</script>
+</body>
+</html>
