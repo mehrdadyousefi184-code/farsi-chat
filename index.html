@@ -5,15 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>چت فارسی</title>
 <style>
-body{margin:0;background:#0f172a;color:#fff;font-family:Tahoma,sans-serif;display:flex;flex-direction:column;height:100vh}
-header{background:#1e293b;padding:10px;display:flex;justify-content:space-between;align-items:center}
-button{padding:8px 12px;border:0;border-radius:8px;background:#38bdf8;color:#000;font-weight:bold;cursor:pointer}
-#chat{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
-.msg{max-width:85%;padding:10px;border-radius:12px;line-height:1.7;white-space:pre-wrap}
+*{box-sizing:border-box}
+body{margin:0;background:#0f172a;color:#fff;font-family:Tahoma,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{background:#1e293b;padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:15px;color:#38bdf8}
+button{padding:8px 12px;border:0;border-radius:8px;background:#38bdf8;color:#000;font-weight:bold;cursor:pointer;font-family:inherit}
+#chat{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:10px 12px;border-radius:12px;line-height:1.8;white-space:pre-wrap;font-size:14px}
 .user{background:#2563eb;align-self:flex-start}
-.bot{background:#1e293b;align-self:flex-end;border:1px solid #334155}
+.bot{background:#1e293b;border:1px solid #334155;align-self:flex-end}
+.err{background:#7f1d1d;color:#fecaca;align-self:center;font-size:13px}
 #bar{display:flex;gap:6px;padding:8px;background:#1e293b}
-textarea{flex:1;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px;font-family:inherit}
+textarea{flex:1;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:8px;padding:8px;font-family:inherit;font-size:14px}
 #modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:12px}
 .box{background:#1e293b;padding:14px;border-radius:12px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:8px}
 input,select{padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-family:inherit}
@@ -21,39 +24,46 @@ input,select{padding:8px;border-radius:8px;border:1px solid #334155;background:#
 </head>
 <body>
 <header>
-  <b>🤖 چت فارسی</b>
-  <button onclick="openSettings()">تنظیمات</button>
+  <b>🤖 چت فارسی رایگان</b>
+  <div>
+    <button onclick="newChat()" style="background:#475569;color:#fff">جدید</button>
+    <button onclick="openSettings()">تنظیمات</button>
+  </div>
 </header>
 <div id="chat"></div>
 <div id="bar">
-  <textarea id="msgInput" rows="1" placeholder="پیام خود را بنویسید..."></textarea>
+  <textarea id="msgInput" rows="1" placeholder="پیام فارسی بنویسید..."></textarea>
   <button onclick="sendMsg()">ارسال</button>
 </div>
+
 <div id="modal">
   <div class="box">
+    <label style="font-size:12px;color:#94a3b8">سرویس‌دهنده:</label>
     <select id="provider" onchange="setProvider()">
-      <option value="openrouter">OpenRouter (رایگان)</option>
-      <option value="groq">Groq (رایگان)</option>
-      <option value="gemini">Gemini (رایگان)</option>
-      <option value="github">GitHub Models</option>
+      <option value="pollinations">Pollinations (رایگان، بدون کلید)</option>
+      <option value="gemini">Google Gemini (با کلید)</option>
+      <option value="openrouter">OpenRouter (با کلید)</option>
+      <option value="groq">Groq (با کلید)</option>
     </select>
-    <input id="apiUrl" placeholder="Base URL">
+    <input id="apiUrl" placeholder="URL">
     <input id="modelName" placeholder="Model">
-    <input id="apiKey" type="password" placeholder="API Key">
+    <input id="apiKey" type="password" placeholder="API Key (برای Pollinations لازم نیست)">
     <button onclick="saveSettings()">ذخیره</button>
     <button style="background:#475569;color:#fff" onclick="closeSettings()">بستن</button>
   </div>
 </div>
+
 <script>
 const PRESETS={
+  pollinations:["https://text.pollinations.ai/openai","openai"],
+  gemini:["gemini-native","gemini-2.0-flash"],
   openrouter:["https://openrouter.ai/api/v1/chat/completions","meta-llama/llama-3.3-70b-instruct:free"],
-  groq:["https://api.groq.com/openai/v1/chat/completions","llama-3.3-70b-versatile"],
-  gemini:["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions","gemini-2.0-flash"],
-  github:["https://models.github.ai/inference/chat/completions","openai/gpt-4o-mini"]
+  groq:["https://api.groq.com/openai/v1/chat/completions","llama-3.3-70b-versatile"]
 };
-let cfg=JSON.parse(localStorage.getItem("cfg")||"{}");
+let cfg=JSON.parse(localStorage.getItem("cfg2")||'{"provider":"pollinations","url":"https://text.pollinations.ai/openai","model":"openai","key":""}');
 let historyMsgs=JSON.parse(localStorage.getItem("msgs")||"[]");
 const chatEl=document.getElementById("chat");
+
 function render(){
   chatEl.innerHTML="";
   historyMsgs.forEach(m=>{
@@ -65,7 +75,7 @@ function render(){
   chatEl.scrollTop=chatEl.scrollHeight;
 }
 function openSettings(){
-  const p=cfg.provider||"openrouter";
+  const p=cfg.provider||"pollinations";
   document.getElementById("provider").value=p;
   document.getElementById("apiUrl").value=cfg.url||PRESETS[p][0];
   document.getElementById("modelName").value=cfg.model||PRESETS[p][1];
@@ -85,34 +95,82 @@ function saveSettings(){
     model:document.getElementById("modelName").value.trim(),
     key:document.getElementById("apiKey").value.trim()
   };
-  localStorage.setItem("cfg",JSON.stringify(cfg));
+  localStorage.setItem("cfg2",JSON.stringify(cfg));
   closeSettings();
 }
+function newChat(){
+  if(!confirm("گفتگوی جدید شروع شود؟"))return;
+  historyMsgs=[];
+  localStorage.removeItem("msgs");
+  render();
+}
+function showErr(t){
+  const d=document.createElement("div");
+  d.className="msg err";
+  d.textContent="⚠️ "+t;
+  chatEl.appendChild(d);
+  chatEl.scrollTop=chatEl.scrollHeight;
+}
+
 async function sendMsg(){
   const inp=document.getElementById("msgInput");
   const text=inp.value.trim();
   if(!text)return;
-  if(!cfg.key||!cfg.url||!cfg.model){
-    alert("اول از تنظیمات، کلید API را وارد و ذخیره کنید.");
-    openSettings();
-    return;
-  }
   inp.value="";
   historyMsgs.push({role:"user",content:text});
   localStorage.setItem("msgs",JSON.stringify(historyMsgs));
   render();
+
   try{
-    const res=await fetch(cfg.url,{
-      method:"POST",
-      headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
-      body:JSON.stringify({
-        model:cfg.model,
-        messages:[{role:"system",content:"همیشه به زبان فارسی روان و درست پاسخ بده."},...historyMsgs.slice(-20)]
-      })
-    });
-    const data=await res.json();
-    if(!res.ok)throw new Error((data.error&&data.error.message)||data.message||"خطا در اتصال");
-    const reply=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||"پاسخی دریافت نشد";
+    let reply="";
+    if((cfg.provider||"pollinations")==="pollinations"){
+      const res=await fetch("https://text.pollinations.ai/openai",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          model:cfg.model||"openai",
+          messages:[
+            {role:"system",content:"همیشه به زبان فارسی روان، دقیق و مفید پاسخ بده."},
+            ...historyMsgs.slice(-15)
+          ]
+        })
+      });
+      if(!res.ok)throw new Error("خطای سرور "+res.status);
+      const data=await res.json();
+      reply=data.choices?.[0]?.message?.content||data.choices?.[0]?.text||"پاسخی دریافت نشد";
+    } else if(cfg.provider==="gemini"){
+      if(!cfg.key)throw new Error("کلید Gemini را در تنظیمات وارد کنید");
+      const contents=historyMsgs.slice(-15).map(m=>({
+        role:m.role==="user"?"user":"model",
+        parts:[{text:m.content}]
+      }));
+      const url="https://generativelanguage.googleapis.com/v1beta/models/"+(cfg.model||"gemini-2.0-flash")+":generateContent?key="+encodeURIComponent(cfg.key);
+      const res=await fetch(url,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({contents:contents})
+      });
+      const data=await res.json();
+      if(!res.ok)throw new Error(data?.error?.message||"خطای Gemini "+res.status);
+      reply=data.candidates?.[0]?.content?.parts?.[0]?.text||"پاسخی دریافت نشد";
+    } else {
+      if(!cfg.key||!cfg.url)throw new Error("کلید API و آدرس را در تنظیمات وارد کنید");
+      const res=await fetch(cfg.url,{
+        method:"POST",
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+        body:JSON.stringify({
+          model:cfg.model,
+          messages:[
+            {role:"system",content:"همیشه به زبان فارسی روان و درست پاسخ بده."},
+            ...historyMsgs.slice(-15)
+          ]
+        })
+      });
+      const data=await res.json();
+      if(!res.ok)throw new Error(data?.error?.message||data?.message||"خطا در اتصال "+res.status);
+      reply=data.choices?.[0]?.message?.content||"پاسخی دریافت نشد";
+    }
+
     historyMsgs.push({role:"assistant",content:reply});
     localStorage.setItem("msgs",JSON.stringify(historyMsgs));
     render();
@@ -120,9 +178,13 @@ async function sendMsg(){
     historyMsgs.pop();
     localStorage.setItem("msgs",JSON.stringify(historyMsgs));
     render();
-    alert("خطا: "+e.message);
+    showErr(e.message||"خطای شبکه");
   }
 }
+
+document.getElementById("msgInput").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMsg();}
+});
 render();
 </script>
 </body>
