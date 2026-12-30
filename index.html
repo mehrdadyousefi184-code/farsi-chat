@@ -49,8 +49,9 @@ small{color:#94a3b8;font-size:11px;line-height:1.6}
     </select>
     <input id="apiUrl" placeholder="URL">
     <input id="modelName" placeholder="Model">
-    <input id="apiKey" type="password" placeholder="API Key / Token">
+    <input id="apiKey" type="password" placeholder="کلید API / توکن" autocomplete="off">
     <small id="hint"></small>
+    <small>کلید در حافظهٔ محلی همین مرورگر ذخیره می‌شود و مستقیماً برای سرویس انتخاب‌شده ارسال می‌شود؛ آن را با دیگران به‌اشتراک نگذارید. برای GitHub Models فقط دسترسی Models: Read-only بدهید.</small>
     <button onclick="saveSettings()">ذخیره</button>
     <button style="background:#475569;color:#fff" onclick="closeSettings()">بستن</button>
   </div>
@@ -64,12 +65,48 @@ const PRESETS={
   groq:{url:"https://api.groq.com/openai/v1/chat/completions",model:"llama-3.3-70b-versatile",hint:"کلید رایگان gsk_... از console.groq.com/keys"},
   openrouter:{url:"https://openrouter.ai/api/v1/chat/completions",model:"meta-llama/llama-3.3-70b-instruct:free",hint:"کلید sk-or-... از openrouter.ai/keys (مدل‌های :free رایگان‌اند)"}
 };
-let cfg=JSON.parse(localStorage.getItem("cfg3")||"null")||{provider:"pollinations",url:PRESETS.pollinations.url,model:"openai",key:""};
-let historyMsgs=JSON.parse(localStorage.getItem("msgs")||"[]");
-let busy=false;
 const chatEl=document.getElementById("chat");
 const inp=document.getElementById("msgInput");
 const sendBtn=document.getElementById("sendBtn");
+const storageWarnings=[];
+function readStoredJson(key,fallback){
+  try{
+    const raw=localStorage.getItem(key);
+    if(raw===null)return fallback;
+    return JSON.parse(raw);
+  }catch(error){
+    console.warn("Could not read saved data for "+key,error);
+    storageWarnings.push(key);
+    return fallback;
+  }
+}
+function saveStoredJson(key,value){
+  try{
+    localStorage.setItem(key,JSON.stringify(value));
+    return true;
+  }catch(error){
+    console.error("Could not save data for "+key,error);
+    showErr("ذخیره‌سازی در مرورگر ناموفق بود؛ فضای ذخیره‌سازی را بررسی کنید.");
+    return false;
+  }
+}
+const savedCfg=readStoredJson("cfg3",null);
+const savedProvider=PRESETS[savedCfg?.provider]?savedCfg.provider:"pollinations";
+let cfg={
+  provider:savedProvider,
+  url:typeof savedCfg?.url==="string"?savedCfg.url:PRESETS[savedProvider].url,
+  model:typeof savedCfg?.model==="string"?savedCfg.model:PRESETS[savedProvider].model,
+  key:typeof savedCfg?.key==="string"?savedCfg.key:""
+};
+let historyMsgs=readStoredJson("msgs",[]);
+if(!Array.isArray(historyMsgs)||!historyMsgs.every(m=>
+  m&&typeof m==="object"&&["user","assistant"].includes(m.role)&&typeof m.content==="string"
+)){
+  console.warn("Saved chat history is invalid; starting with an empty conversation.");
+  historyMsgs=[];
+  storageWarnings.push("msgs");
+}
+let busy=false;
 
 function render(){
   chatEl.innerHTML="";
@@ -105,14 +142,21 @@ function saveSettings(){
     model:document.getElementById("modelName").value.trim(),
     key:document.getElementById("apiKey").value.trim()
   };
-  localStorage.setItem("cfg3",JSON.stringify(cfg));
+  saveStoredJson("cfg3",cfg);
   closeSettings();
 }
 function newChat(){
   if(!confirm("گفتگوی جدید شروع شود؟"))return;
   historyMsgs=[];
-  localStorage.removeItem("msgs");
+  let clearFailed=false;
+  try{
+    localStorage.removeItem("msgs");
+  }catch(error){
+    console.error("Could not clear saved chat history",error);
+    clearFailed=true;
+  }
   render();
+  if(clearFailed)showErr("گفتگو پاک شد، اما ذخیرهٔ مرورگر به‌روزرسانی نشد.");
 }
 function showErr(t){
   const d=document.createElement("div");
@@ -127,7 +171,7 @@ async function sendMsg(){
   if(!text)return;
   busy=true; sendBtn.disabled=true; inp.value="";
   historyMsgs.push({role:"user",content:text});
-  localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+  saveStoredJson("msgs",historyMsgs);
   render();
   const typing=document.createElement("div");
   typing.className="msg bot";
@@ -199,12 +243,12 @@ async function sendMsg(){
     }
     typing.remove();
     historyMsgs.push({role:"assistant",content:reply});
-    localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+    saveStoredJson("msgs",historyMsgs);
     render();
   }catch(e){
     typing.remove();
     historyMsgs.pop();
-    localStorage.setItem("msgs",JSON.stringify(historyMsgs));
+    saveStoredJson("msgs",historyMsgs);
     render();
     showErr(e.message||"خطای شبکه");
   }finally{
@@ -215,6 +259,9 @@ inp.addEventListener("keydown",e=>{
   if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMsg();}
 });
 render();
+if(storageWarnings.length){
+  showErr("تنظیمات یا تاریخچهٔ ذخیره‌شده خوانده نشد؛ دادهٔ معتبر جدید ایجاد کنید.");
+}
 </script>
 </body>
 </html>
